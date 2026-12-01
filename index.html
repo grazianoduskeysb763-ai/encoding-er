@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>编码急诊室 · 60 秒救回乱码文件</title>
+<meta name="description" content="一段乱码，四种读法，只有一种是人话。60 秒内救回尽可能多的文件。" />
+<meta property="og:title" content="编码急诊室 · 60 秒救回乱码文件" />
+<meta property="og:description" content="一段乱码，四种读法，只有一种是人话。你能救回几个？" />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚑</text></svg>" />
+<style>
+  :root{
+    --bg:#06080c; --panel:#0d1117; --panel-2:#131923; --line:#232c3a;
+    --text:#e6edf3; --muted:#8b98a9; --green:#3ddc97; --red:#ff5f5f;
+    --amber:#ffc857; --cyan:#59d8ff;
+    --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(900px 500px at 50% -15%,#101a24 0%,transparent 70%),
+      var(--bg);
+    color:var(--text);
+    font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    padding:18px 14px 26px; overflow-x:hidden;
+  }
+  body::after{ /* 扫描线 */
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:9;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px);
+  }
+  .wrap{width:100%;max-width:560px}
+  h1{margin:0;font-size:20px;letter-spacing:.5px}
+  h1 span{color:var(--green)}
+  .sub{color:var(--muted);font-size:12.5px;margin:2px 0 0}
+
+  /* ---------- 顶部状态 ---------- */
+  .hud{display:flex;align-items:center;gap:10px;margin:14px 0 10px;font-family:var(--mono);font-size:13px}
+  .hud .score{color:var(--green);font-size:17px;font-weight:700;min-width:64px}
+  .hud .lives{letter-spacing:2px;color:var(--red)}
+  .hud .combo{color:var(--amber);opacity:0;transition:opacity .15s}
+  .hud .combo.on{opacity:1}
+  .hud .time{margin-left:auto;color:var(--muted)}
+  .bar{height:4px;background:var(--line);border-radius:9px;overflow:hidden;margin-bottom:14px}
+  .bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--green),var(--cyan));
+    transform-origin:left;transition:transform .08s linear}
+
+  /* ---------- 卡片 ---------- */
+  .card{
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--line); border-radius:16px; padding:18px 16px;
+    box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.03);
+  }
+  .tag{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase}
+  .garbled{
+    font-family:var(--mono); font-size:19px; line-height:1.75; word-break:break-all;
+    margin:10px 0 4px; padding:14px; border-radius:10px;
+    background:#0a0e14; border:1px solid #1b2431; color:#9fb2c7;
+    min-height:86px; user-select:none;
+  }
+  .hint{font-size:12px;color:var(--muted);margin:2px 0 0}
+
+  /* ---------- 选项 ---------- */
+  .options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  @media(max-width:520px){.options{grid-template-columns:1fr}}
+  .opt{
+    text-align:left;background:var(--panel);color:var(--text);
+    border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;
+    transition:transform .08s,border-color .15s,background .15s; font-size:14px;
+  }
+  .opt:hover{border-color:#33415a;background:#111823}
+  .opt:active{transform:scale(.985)}
+  .opt .enc{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11.5px;color:var(--cyan);letter-spacing:.6px;margin-bottom:3px}
+  .opt .enc b{color:var(--muted);font-weight:400;font-size:10.5px}
+  .opt .pv{font-family:var(--mono);font-size:13.5px;color:#c9d6e2;word-break:break-all;line-height:1.5}
+  .opt.correct{border-color:var(--green);background:rgba(61,220,151,.1);box-shadow:0 0 0 1px rgba(61,220,151,.35) inset}
+  .opt.wrong{border-color:var(--red);background:rgba(255,95,95,.09);animation:shake .18s}
+  .opt.dim{opacity:.5}
+  @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+  /* ---------- 浮层 ---------- */
+  .flash{
+    position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:72px;font-weight:800;pointer-events:none;opacity:0;z-index:20;
+  }
+  .flash.show{animation:pop .5s ease-out}
+  @keyframes pop{0%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1.05)}100%{opacity:0;transform:scale(1.3)}}
+  .flash.ok{color:var(--green)}
+  .flash.bad{color:var(--red)}
+
+  /* ---------- 页面 ---------- */
+  .screen{display:none}
+  .screen.on{display:block}
+  .btn{
+    display:block;width:100%;margin-top:12px;padding:13px;border-radius:12px;border:0;
+    background:var(--green);color:#04120c;font-weight:700;font-size:15px;cursor:pointer;
+  }
+  .btn:active{transform:scale(.99)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500}
+  ul.rules{margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:13.5px}
+  ul.rules li{margin:4px 0}
+  .score-big{font-family:var(--mono);font-size:52px;color:var(--green);text-align:center;margin:8px 0 0;line-height:1}
+  .rank{text-align:center;color:var(--amber);font-size:15px;margin-top:6px}
+  .stat{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;color:var(--muted);margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+  footer{max-width:560px;margin:22px auto 0;color:var(--muted);font-size:12px;text-align:center;line-height:1.8}
+  footer a{color:var(--cyan);text-decoration:none}
+  .mute{position:fixed;right:12px;top:12px;background:transparent;border:1px solid var(--line);color:var(--muted);
+    border-radius:9px;padding:5px 9px;font-size:12px;cursor:pointer;z-index:30}
+</style>
+</head>
+<body>
+<button class="mute" id="mute" title="静音">🔊</button>
+<div class="wrap">
+  <h1>编码<span>急诊室</span></h1>
+  <p class="sub">一段乱码，四种读法，只有一种是人话。</p>
+
+  <!-- 开始页 -->
+  <section class="screen on" id="screen-start">
+    <div class="card">
+      <div class="tag">急诊须知</div>
+      <ul class="rules">
+        <li>每份「病历」是一段被错误解码的乱码。</li>
+        <li>从 4 个读法里选出**能读成正常中文**的那个。</li>
+        <li>60 秒内尽量多救；救错或超时扣一条命，3 条命。</li>
+        <li>连对越多，分数倍率越高。</li>
+      </ul>
+      <button class="btn" id="start">开始急诊</button>
+    </div>
+  </section>
+
+  <!-- 游戏页 -->
+  <section class="screen" id="screen-play">
+    <div class="hud">
+      <span class="score" id="score">0</span>
+      <span class="lives" id="lives">♥♥♥</span>
+      <span class="combo" id="combo">×1.0</span>
+      <span class="time" id="time">60.0s</span>
+    </div>
+    <div class="bar"><i id="timebar"></i></div>
+    <div class="card">
+      <div class="tag" id="caseTag">病历 #1</div>
+      <div class="garbled" id="garbled">…</div>
+      <p class="hint">这段字节，按哪种编码读才对？</p>
+      <div class="options" id="options"></div>
+    </div>
+  </section>
+
+  <!-- 结束页 -->
+  <section class="screen" id="screen-over">
+    <div class="card">
+      <div class="tag">急诊结束</div>
+      <p class="score-big" id="finalScore">0</p>
+      <p class="rank" id="finalRank"></p>
+      <div class="stat">
+        <span>救回 <b id="savedCount">0</b> 份</span>
+        <span>最高连击 <b id="bestCombo">0</b></span>
+        <span>最高分 <b id="bestScore">0</b></span>
+      </div>
+      <button class="btn" id="share">复制成绩去炫耀</button>
+      <button class="btn ghost" id="again">再来一局</button>
+    </div>
+  </section>
+</div>
+
+<div class="flash" id="flash"></div>
+
+<footer>
+  乱码全部是真解码结果 · 引擎来自开源项目
+  <a href="https://github.com/grazianoduskeysb763-ai/mojibake-rescue" target="_blank" rel="noopener">mojibake-rescue</a><br />
+  按 1–4 也能作答
+</footer>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
